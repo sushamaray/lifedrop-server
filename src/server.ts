@@ -1,17 +1,30 @@
 
 import "dotenv/config";
-import app from "./app.js";
+
+import { createApp } from "./app.js";
 import { connectDB, disconnectDB } from "./config/db.js";
+import { createAuth } from "./modules/auth/auth.js";
 
 const PORT = Number(process.env.PORT) || 5000;
 
 const startServer = async (): Promise<void> => {
   try {
+    // Connect MongoDB first
     await connectDB();
 
+    // Initialize Better Auth
+    const auth = createAuth();
+
+    // Create Express application
+    const app = createApp(auth);
+
+    // Start HTTP server
     const server = app.listen(PORT, () => {
       console.log(
         `LifeDrop server running at http://localhost:${PORT}`
+      );
+      console.log(
+        `Better Auth ready at http://localhost:${PORT}/api/auth`
       );
     });
 

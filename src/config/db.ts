@@ -16,7 +16,7 @@ export const connectDB = async (): Promise<Db> => {
     return database;
   }
 
-  client = new MongoClient(uri, {
+  const mongoClient = new MongoClient(uri, {
     serverApi: {
       version: ServerApiVersion.v1,
       strict: true,
@@ -25,12 +25,13 @@ export const connectDB = async (): Promise<Db> => {
   });
 
   try {
-    await client.connect();
+    await mongoClient.connect();
 
-    const db = client.db(dbName);
+    const db = mongoClient.db(dbName);
 
     await db.command({ ping: 1 });
 
+    client = mongoClient;
     database = db;
 
     console.log("MongoDB connected successfully!");
@@ -38,8 +39,7 @@ export const connectDB = async (): Promise<Db> => {
 
     return db;
   } catch (error) {
-    await client.close();
-    client = null;
+    await mongoClient.close();
     throw error;
   }
 };
@@ -52,10 +52,19 @@ export const getDB = (): Db => {
   return database;
 };
 
+export const getMongoClient = (): MongoClient => {
+  if (!client) {
+    throw new Error("MongoDB client is not connected");
+  }
+
+  return client;
+};
+
 export const disconnectDB = async (): Promise<void> => {
   if (client) {
     await client.close();
-    client = null;
-    database = null;
   }
+
+  client = null;
+  database = null;
 };
