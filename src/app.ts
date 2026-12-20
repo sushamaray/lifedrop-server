@@ -2,9 +2,10 @@
 import express from "express";
 import type { Application, Request, Response } from "express";
 import cors from "cors";
-import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
+import { toNodeHandler } from "better-auth/node";
 
 import type { createAuth } from "./modules/auth/auth.js";
+import { requireAuth } from "./middlewares/auth.middleware.js";
 
 export const createApp = (
   auth: ReturnType<typeof createAuth>
@@ -25,7 +26,7 @@ export const createApp = (
   // JSON body parser
   app.use(express.json());
 
-  // Health check
+  // Public health check
   app.get("/api/health", (_req: Request, res: Response) => {
     res.status(200).json({
       success: true,
@@ -34,44 +35,30 @@ export const createApp = (
     });
   });
 
-  // Protected user profile endpoint
-  app.get("/api/users/me", async (req: Request, res: Response) => {
-    try {
-      const session = await auth.api.getSession({
-        headers: fromNodeHeaders(req.headers),
-      });
+  // Protected profile endpoint
+  app.get(
+    "/api/users/me",
+    requireAuth(auth),
+    (_req: Request, res: Response) => {
+      const user = res.locals.authUser;
 
-      if (!session?.user) {
-        return res.status(401).json({
-          success: false,
-          message: "Unauthorized. Please login first.",
-        });
-      }
-
-      return res.status(200).json({
+      res.status(200).json({
         success: true,
         message: "User profile retrieved successfully",
         data: {
-          id: session.user.id,
-          name: session.user.name,
-          email: session.user.email,
-          image: session.user.image,
-          role: session.user.role,
-          status: session.user.status,
-          bloodGroup: session.user.bloodGroup,
-          district: session.user.district,
-          upazila: session.user.upazila,
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          image: user.image,
+          role: user.role,
+          status: user.status,
+          bloodGroup: user.bloodGroup,
+          district: user.district,
+          upazila: user.upazila,
         },
       });
-    } catch (error) {
-      console.error("Get user profile error:", error);
-
-      return res.status(500).json({
-        success: false,
-        message: "Internal server error",
-      });
     }
-  });
+  );
 
   // 404 handler
   app.use((_req: Request, res: Response) => {
