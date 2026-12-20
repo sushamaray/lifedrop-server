@@ -5,7 +5,10 @@ import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 
 import type { createAuth } from "./modules/auth/auth.js";
-import { requireAuth } from "./middlewares/auth.middleware.js";
+import {
+  requireAuth,
+  requireRole,
+} from "./middlewares/auth.middleware.js";
 
 export const createApp = (
   auth: ReturnType<typeof createAuth>
@@ -20,10 +23,9 @@ export const createApp = (
     })
   );
 
-  // Better Auth routes
+  // Better Auth routes must be before JSON middleware
   app.all("/api/auth/{*any}", toNodeHandler(auth));
 
-  // JSON body parser
   app.use(express.json());
 
   // Public health check
@@ -35,7 +37,7 @@ export const createApp = (
     });
   });
 
-  // Protected profile endpoint
+  // Protected profile route
   app.get(
     "/api/users/me",
     requireAuth(auth),
@@ -56,6 +58,19 @@ export const createApp = (
           district: user.district,
           upazila: user.upazila,
         },
+      });
+    }
+  );
+
+  // Temporary endpoint for testing Admin authorization
+  app.get(
+    "/api/admin/test",
+    requireAuth(auth),
+    requireRole("admin"),
+    (_req: Request, res: Response) => {
+      res.status(200).json({
+        success: true,
+        message: "Admin access granted successfully!",
       });
     }
   );
