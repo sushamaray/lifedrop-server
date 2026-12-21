@@ -7,6 +7,8 @@ import {
   findPublicDonationRequests,
   findDonationRequestsByRequester,
   findAllDonationRequests,
+  updatePendingDonationRequestByOwner,
+  deletePendingDonationRequestByOwner,
 } from "./donation-request.repository.js";
 
 import {
@@ -27,6 +29,7 @@ export interface AuthenticatedDonationUser {
   status: "active" | "blocked";
 }
 
+// Result for creating a donation request.
 type CreateDonationResult =
   | {
       success: true;
@@ -35,6 +38,30 @@ type CreateDonationResult =
   | {
       success: false;
       errors: Record<string, string>;
+    };
+
+// Result for editing a donation request.
+type UpdateDonationResult =
+  | {
+      success: true;
+      data: DonationRequestDocument;
+    }
+  | {
+      success: false;
+      statusCode: 400 | 403 | 404;
+      message: string;
+      errors?: Record<string, string>;
+    };
+
+// Result for deleting a donation request.
+type DeleteDonationResult =
+  | {
+      success: true;
+    }
+  | {
+      success: false;
+      statusCode: 400 | 403 | 404;
+      message: string;
     };
 
 // Public donation request filtering options.
@@ -80,6 +107,17 @@ const toPublicDonationRequest = (
     status: request.status,
     createdAt: request.createdAt,
   };
+};
+
+// Check whether a verified user can manage donor requests.
+const canManageOwnRequests = (
+  user: AuthenticatedDonationUser
+): boolean => {
+  return (
+    user.role === "donor" &&
+    user.status === "active" &&
+    ObjectId.isValid(user.id)
+  );
 };
 
 // Donor: create a donation request.
@@ -212,4 +250,112 @@ export const getAllDonationRequestsService = async (
   filters: DonationRequestFilters
 ) => {
   return findAllDonationRequests(filters);
+};
+
+// Donor: edit an existing pending donation request.
+export const updateDonationRequestService = async (
+  requestId: string,
+  input: unknown,
+  user: AuthenticatedDonationUser
+): Promise<UpdateDonationResult> => {
+  // Verify donor role, account status and user ID.
+  if (!canManageOwnRequests(user)) {
+    return {
+      success: false,
+      statusCode: 403,
+      message:
+        "You cannot edit donation requests.",
+    };
+  }
+
+  // Reject invalid request IDs before accessing MongoDB.
+  if (!ObjectId.isValid(requestId)) {
+    return {
+      success: false,
+      statusCode: 400,
+      message: "Invalid donation request ID.",
+    };
+  }
+
+  // Reuse the existing validation for editable fields.
+  // All request information must be submitted together.
+  const validation = validateCreateDonationRequest(input);
+
+  if (!validation.success) {
+    return {
+      success: false,
+      statusCode: 400,
+      message: "Donation request validation failed.",
+      errors: validation.errors,
+    };
+  }
+
+  // MongoDB checks request ID, requester ID and pending
+  // status together before updating any information.
+  const updatedRequest =
+    await updatePendingDonationRequestByOwner(
+      requestId,
+      user.id,
+      validation.data
+    );
+
+  if (!updatedRequest) {
+    return {
+      success: false,
+      statusCode: 404,
+      message:
+        "Pending donation request not found or not available for editing.",
+    };
+  }
+
+  return {
+    success: true,
+    data: updatedRequest,
+  };
+};
+
+// Donor: delete an existing pending donation request.
+export const deleteDonationRequestService = async (
+  requestId: string,
+  user: AuthenticatedDonationUser
+): Promise<DeleteDonationResult> => {
+  // Verify donor role, account status and user ID.
+  if (!canManageOwnRequests(user)) {
+    return {
+      success: false,
+      statusCode: 403,
+      message:
+        "You cannot delete donation requests.",
+    };
+  }
+
+  // Reject invalid request IDs.
+  if (!ObjectId.isValid(requestId)) {
+    return {
+      success: false,
+      statusCode: 400,
+      message: "Invalid donation request ID.",
+    };
+  }
+
+  // MongoDB checks request ID, ownership and pending
+  // status atomically before deleting.
+  const deleted =
+    await deletePendingDonationRequestByOwner(
+      requestId,
+      user.id
+    );
+
+  if (!deleted) {
+    return {
+      success: false,
+      statusCode: 404,
+      message:
+        "Pending donation request not found or not available for deletion.",
+    };
+  }
+
+  return {
+    success: true,
+  };
 };

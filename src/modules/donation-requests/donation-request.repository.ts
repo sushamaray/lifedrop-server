@@ -7,6 +7,7 @@ import {
 import { getDB } from "../../config/db.js";
 
 import type {
+  CreateDonationRequestInput,
   DonationRequestDocument,
   DonationRequestFilters,
 } from "./donation-request.types.js";
@@ -115,7 +116,6 @@ export const findPublicDonationRequests = async (
 };
 
 // Escape user-provided text before using it in a regex.
-// This prevents special characters from changing the query.
 function escapeRegex(value: string): string {
   return value.replace(
     /[.*+?^${}()|[\]\\]/g,
@@ -183,4 +183,77 @@ export const findAllDonationRequests = async (
     limit,
     totalPages: Math.ceil(total / limit),
   };
+};
+
+// Update a pending donation request belonging to the requester.
+//
+// Ownership and pending status are checked in the same
+// atomic MongoDB operation.
+//
+// Only approved form fields and updatedAt are changed.
+// Requester identity, status and donor details remain unchanged.
+export const updatePendingDonationRequestByOwner = async (
+  requestId: string,
+  requesterId: string,
+  input: CreateDonationRequestInput
+): Promise<DonationRequestDocument | null> => {
+  if (
+    !ObjectId.isValid(requestId) ||
+    !ObjectId.isValid(requesterId)
+  ) {
+    return null;
+  }
+
+  const filter: Filter<DonationRequestDocument> = {
+    _id: new ObjectId(requestId),
+    requesterId: new ObjectId(requesterId),
+    status: "pending",
+  };
+
+  return getCollection().findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        recipientName: input.recipientName,
+        recipientDistrict: input.recipientDistrict,
+        recipientUpazila: input.recipientUpazila,
+        hospitalName: input.hospitalName,
+        fullAddress: input.fullAddress,
+        bloodGroup: input.bloodGroup,
+        donationDate: input.donationDate,
+        donationTime: input.donationTime,
+        requestMessage: input.requestMessage,
+        updatedAt: new Date(),
+      },
+    },
+    {
+      returnDocument: "after",
+    }
+  );
+};
+
+// Delete a pending donation request belonging to the requester.
+//
+// Ownership and pending status are checked atomically.
+// Returns true only when a matching document was deleted.
+export const deletePendingDonationRequestByOwner = async (
+  requestId: string,
+  requesterId: string
+): Promise<boolean> => {
+  if (
+    !ObjectId.isValid(requestId) ||
+    !ObjectId.isValid(requesterId)
+  ) {
+    return false;
+  }
+
+  const filter: Filter<DonationRequestDocument> = {
+    _id: new ObjectId(requestId),
+    requesterId: new ObjectId(requesterId),
+    status: "pending",
+  };
+
+  const result = await getCollection().deleteOne(filter);
+
+  return result.deletedCount === 1;
 };

@@ -10,18 +10,20 @@ import {
   getPublicDonationRequestByIdController,
   getMyDonationRequestsController,
   getAllDonationRequestsController,
+  updateDonationRequestController,
+  deleteDonationRequestController,
 } from "./donation-request.controller.js";
 
 export const createDonationRequestRouter = (): Router => {
   const router = Router();
 
-  // Public: list pending donation requests
+  // Public: list pending donation requests.
   router.get(
     "/",
     getPublicDonationRequestsController
   );
 
-  // Donor: view own donation requests
+  // Donor: view own donation requests.
   router.get(
     "/my",
     requireJWT,
@@ -29,7 +31,7 @@ export const createDonationRequestRouter = (): Router => {
     getMyDonationRequestsController
   );
 
-  // Admin and Volunteer: view all requests
+  // Admin and Volunteer: view all donation requests.
   router.get(
     "/manage",
     requireJWT,
@@ -37,18 +39,34 @@ export const createDonationRequestRouter = (): Router => {
     getAllDonationRequestsController
   );
 
-  // Public: view pending request details
+  // Public: view pending donation request details.
   router.get(
     "/:id",
     getPublicDonationRequestByIdController
   );
 
-  // Donor: create a new donation request
+  // Donor: create a new donation request.
   router.post(
     "/",
     requireJWT,
     requireRole("donor"),
     createDonationRequestController
+  );
+
+  // Donor: edit own pending donation request.
+  router.put(
+    "/:id",
+    requireJWT,
+    requireRole("donor"),
+    updateDonationRequestController
+  );
+
+  // Donor: delete own pending donation request.
+  router.delete(
+    "/:id",
+    requireJWT,
+    requireRole("donor"),
+    deleteDonationRequestController
   );
 
   return router;

@@ -8,6 +8,8 @@ import {
   getPublicDonationRequestByIdService,
   getMyDonationRequestsService,
   getAllDonationRequestsService,
+  updateDonationRequestService,
+  deleteDonationRequestService,
   type AuthenticatedDonationUser,
   type PublicDonationFilters,
 } from "./donation-request.service.js";
@@ -269,7 +271,6 @@ export const createDonationRequestController: RequestHandler =
 export const getPublicDonationRequestsController: RequestHandler =
   async (req, res) => {
     try {
-      // Validate pagination.
       const pagination = parseFilters(
         req.query,
         false
@@ -283,7 +284,6 @@ export const getPublicDonationRequestsController: RequestHandler =
         return;
       }
 
-      // Validate public filters.
       const publicFilters = parsePublicFilters(
         req.query
       );
@@ -296,7 +296,6 @@ export const getPublicDonationRequestsController: RequestHandler =
         return;
       }
 
-      // Pass validated filters to the Service.
       const result =
         await getPublicDonationRequestsService(
           pagination.data.page,
@@ -474,6 +473,113 @@ export const getAllDonationRequestsController: RequestHandler =
       res.status(500).json({
         success: false,
         message: "Failed to retrieve donation requests.",
+      });
+    }
+  };
+
+// PUT /api/donation-requests/:id
+// Donor: edit own pending donation request.
+export const updateDonationRequestController: RequestHandler =
+  async (req, res) => {
+    try {
+      const id = req.params.id;
+
+      if (
+        typeof id !== "string" ||
+        !ObjectId.isValid(id)
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid donation request ID.",
+        });
+        return;
+      }
+
+      const user = res.locals
+        .authUser as AuthenticatedDonationUser;
+
+      const result = await updateDonationRequestService(
+        id,
+        req.body,
+        user
+      );
+
+      if (!result.success) {
+        res.status(result.statusCode).json({
+          success: false,
+          message: result.message,
+          ...(result.errors
+            ? { errors: result.errors }
+            : {}),
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        message: "Donation request updated successfully.",
+        data: result.data,
+      });
+    } catch (error) {
+      console.error(
+        "Update donation request failed:",
+        error
+      );
+
+      res.status(500).json({
+        success: false,
+        message: "Failed to update donation request.",
+      });
+    }
+  };
+
+// DELETE /api/donation-requests/:id
+// Donor: delete own pending donation request.
+export const deleteDonationRequestController: RequestHandler =
+  async (req, res) => {
+    try {
+      const id = req.params.id;
+
+      if (
+        typeof id !== "string" ||
+        !ObjectId.isValid(id)
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid donation request ID.",
+        });
+        return;
+      }
+
+      const user = res.locals
+        .authUser as AuthenticatedDonationUser;
+
+      const result = await deleteDonationRequestService(
+        id,
+        user
+      );
+
+      if (!result.success) {
+        res.status(result.statusCode).json({
+          success: false,
+          message: result.message,
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        message: "Donation request deleted successfully.",
+      });
+    } catch (error) {
+      console.error(
+        "Delete donation request failed:",
+        error
+      );
+
+      res.status(500).json({
+        success: false,
+        message: "Failed to delete donation request.",
       });
     }
   };
