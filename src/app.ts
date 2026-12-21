@@ -5,10 +5,13 @@ import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 
 import type { createAuth } from "./modules/auth/auth.js";
+
 import {
   requireAuth,
   requireRole,
 } from "./middlewares/auth.middleware.js";
+
+import { createUserRouter } from "./modules/users/user.routes.js";
 
 export const createApp = (
   auth: ReturnType<typeof createAuth>
@@ -23,9 +26,11 @@ export const createApp = (
     })
   );
 
-  // Better Auth routes must be before JSON middleware
+  // Better Auth routes
+  // Must be registered before express.json()
   app.all("/api/auth/{*any}", toNodeHandler(auth));
 
+  // JSON body parser
   app.use(express.json());
 
   // Public health check
@@ -37,7 +42,8 @@ export const createApp = (
     });
   });
 
-  // Protected profile route
+  // Protected profile endpoint
+  // Available to donor, volunteer and admin
   app.get(
     "/api/users/me",
     requireAuth(auth),
@@ -62,7 +68,10 @@ export const createApp = (
     }
   );
 
-  // Temporary endpoint for testing Admin authorization
+  // Admin-only user management routes
+  app.use("/api/users", createUserRouter(auth));
+
+  // Temporary Admin authorization test endpoint
   app.get(
     "/api/admin/test",
     requireAuth(auth),
