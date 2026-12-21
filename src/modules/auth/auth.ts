@@ -1,5 +1,6 @@
 
 import { betterAuth } from "better-auth";
+import { jwt } from "better-auth/plugins";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 
 import { getDB, getMongoClient } from "../../config/db.js";
@@ -64,5 +65,9 @@ export const createAuth = () => {
         },
       },
     },
+
+    plugins: [
+      jwt(),
+    ],
   });
 };

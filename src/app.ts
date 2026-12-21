@@ -11,6 +11,7 @@ import {
   requireRole,
 } from "./middlewares/auth.middleware.js";
 
+import { requireJWT } from "./middlewares/jwt.middleware.js";
 import { createUserRouter } from "./modules/users/user.routes.js";
 
 export const createApp = (
@@ -26,8 +27,7 @@ export const createApp = (
     })
   );
 
-  // Better Auth routes
-  // Must be registered before express.json()
+  // Better Auth routes must come before express.json()
   app.all("/api/auth/{*any}", toNodeHandler(auth));
 
   // JSON body parser
@@ -42,8 +42,7 @@ export const createApp = (
     });
   });
 
-  // Protected profile endpoint
-  // Available to donor, volunteer and admin
+  // Session-protected user profile
   app.get(
     "/api/users/me",
     requireAuth(auth),
@@ -68,10 +67,10 @@ export const createApp = (
     }
   );
 
-  // Admin-only user management routes
+  // Admin-only user management
   app.use("/api/users", createUserRouter(auth));
 
-  // Temporary Admin authorization test endpoint
+  // Temporary admin authorization test
   app.get(
     "/api/admin/test",
     requireAuth(auth),
@@ -80,6 +79,27 @@ export const createApp = (
       res.status(200).json({
         success: true,
         message: "Admin access granted successfully!",
+      });
+    }
+  );
+
+  // JWT-only protected test endpoint
+  app.get(
+    "/api/jwt/test",
+    requireJWT,
+    (_req: Request, res: Response) => {
+      const user = res.locals.authUser;
+
+      res.status(200).json({
+        success: true,
+        message: "JWT verification successful!",
+        data: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          status: user.status,
+        },
       });
     }
   );
