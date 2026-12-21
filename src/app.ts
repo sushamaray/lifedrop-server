@@ -12,7 +12,10 @@ import {
 } from "./middlewares/auth.middleware.js";
 
 import { requireJWT } from "./middlewares/jwt.middleware.js";
+
 import { createUserRouter } from "./modules/users/user.routes.js";
+
+import { createDonationRequestRouter } from "./modules/donation-requests/donation-request.routes.js";
 
 export const createApp = (
   auth: ReturnType<typeof createAuth>
@@ -71,6 +74,13 @@ export const createApp = (
 
   // JWT-protected Admin User Management API
   app.use("/api/users", createUserRouter());
+
+  // Donation Request APIs
+  // Public listing/details and JWT-protected management routes
+  app.use(
+    "/api/donation-requests",
+    createDonationRequestRouter()
+  );
 
   // Temporary session-based Admin authorization test
   app.get(
