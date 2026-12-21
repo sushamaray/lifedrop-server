@@ -1,5 +1,8 @@
 
-import { ObjectId } from "mongodb";
+import {
+  ObjectId,
+  type Filter,
+} from "mongodb";
 
 import { getDB } from "../../config/db.js";
 
@@ -14,6 +17,15 @@ const getCollection = () =>
   getDB().collection<DonationRequestDocument>(
     COLLECTION_NAME
   );
+
+// Public filtering options
+interface PublicDonationRequestFilters {
+  page: number;
+  limit: number;
+  bloodGroup?: DonationRequestDocument["bloodGroup"];
+  district?: string;
+  upazila?: string;
+}
 
 // Create a new donation request
 export const createDonationRequest = async (
@@ -42,19 +54,45 @@ export const findDonationRequestById = async (
   });
 };
 
-// Get public pending donation requests
+// Get public pending donation requests with filters
 export const findPublicDonationRequests = async (
-  filters: Pick<
-    DonationRequestFilters,
-    "page" | "limit"
-  >
+  filters: PublicDonationRequestFilters
 ) => {
-  const { page, limit } = filters;
+  const {
+    page,
+    limit,
+    bloodGroup,
+    district,
+    upazila,
+  } = filters;
+
   const skip = (page - 1) * limit;
 
-  const query = {
-    status: "pending" as const,
+  // Only pending requests are publicly visible.
+  const query: Filter<DonationRequestDocument> = {
+    status: "pending",
   };
+
+  // Exact blood group matching
+  if (bloodGroup) {
+    query.bloodGroup = bloodGroup;
+  }
+
+  // Case-insensitive district matching
+  if (district) {
+    query.recipientDistrict = {
+      $regex: `^${escapeRegex(district)}$`,
+      $options: "i",
+    };
+  }
+
+  // Case-insensitive upazila matching
+  if (upazila) {
+    query.recipientUpazila = {
+      $regex: `^${escapeRegex(upazila)}$`,
+      $options: "i",
+    };
+  }
 
   const [requests, total] = await Promise.all([
     getCollection()
@@ -75,6 +113,15 @@ export const findPublicDonationRequests = async (
     totalPages: Math.ceil(total / limit),
   };
 };
+
+// Escape user-provided text before using it in a regex.
+// This prevents special characters from changing the query.
+function escapeRegex(value: string): string {
+  return value.replace(
+    /[.*+?^${}()|[\]\\]/g,
+    "\\$&"
+  );
+}
 
 // Get donation requests created by a specific user
 export const findDonationRequestsByRequester = async (

@@ -37,6 +37,13 @@ type CreateDonationResult =
       errors: Record<string, string>;
     };
 
+// Public donation request filtering options.
+export interface PublicDonationFilters {
+  bloodGroup?: DonationRequestDocument["bloodGroup"];
+  district?: string;
+  upazila?: string;
+}
+
 // Fields safe to expose through public APIs.
 type PublicDonationRequest = Pick<
   DonationRequestDocument,
@@ -81,7 +88,10 @@ export const createDonationRequestService = async (
   user: AuthenticatedDonationUser
 ): Promise<CreateDonationResult> => {
   // Only active donors can create requests.
-  if (user.role !== "donor" || user.status !== "active") {
+  if (
+    user.role !== "donor" ||
+    user.status !== "active"
+  ) {
     return {
       success: false,
       errors: {
@@ -139,14 +149,25 @@ export const createDonationRequestService = async (
 };
 
 // Public: list pending donation requests.
+// Supports blood group, district and upazila filters.
 // Return only public-safe fields.
 export const getPublicDonationRequestsService = async (
   page: number,
-  limit: number
+  limit: number,
+  filters: PublicDonationFilters = {}
 ) => {
   const result = await findPublicDonationRequests({
     page,
     limit,
+    ...(filters.bloodGroup
+      ? { bloodGroup: filters.bloodGroup }
+      : {}),
+    ...(filters.district
+      ? { district: filters.district }
+      : {}),
+    ...(filters.upazila
+      ? { upazila: filters.upazila }
+      : {}),
   });
 
   return {

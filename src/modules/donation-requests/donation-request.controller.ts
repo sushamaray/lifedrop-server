@@ -9,12 +9,15 @@ import {
   getMyDonationRequestsService,
   getAllDonationRequestsService,
   type AuthenticatedDonationUser,
+  type PublicDonationFilters,
 } from "./donation-request.service.js";
 
 import {
+  BLOOD_GROUPS,
   DONATION_REQUEST_STATUSES,
   type DonationRequestFilters,
   type DonationRequestStatus,
+  type DonationRequestDocument,
 } from "./donation-request.types.js";
 
 // Validate pagination values.
@@ -46,7 +49,8 @@ const parsePositiveInteger = (
   return parsed;
 };
 
-// Read and validate listing filters.
+// Read and validate pagination and status filters.
+// Used by public, donor and management listings.
 const parseFilters = (
   query: Record<string, unknown>,
   allowStatus: boolean
@@ -109,6 +113,108 @@ const parseFilters = (
   };
 };
 
+// Validate a location filter.
+// Accept only one non-empty string, maximum 100 characters.
+const parseLocationFilter = (
+  value: unknown
+):
+  | { success: true; value?: string }
+  | { success: false } => {
+  if (value === undefined) {
+    return {
+      success: true,
+    };
+  }
+
+  if (typeof value !== "string") {
+    return {
+      success: false,
+    };
+  }
+
+  const trimmed = value.trim();
+
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > 100
+  ) {
+    return {
+      success: false,
+    };
+  }
+
+  return {
+    success: true,
+    value: trimmed,
+  };
+};
+
+// Validate public donation request filters.
+const parsePublicFilters = (
+  query: Record<string, unknown>
+):
+  | { success: true; data: PublicDonationFilters }
+  | { success: false; message: string } => {
+  const filters: PublicDonationFilters = {};
+
+  // Blood group must match an allowed value.
+  if (query.bloodGroup !== undefined) {
+    if (
+      typeof query.bloodGroup !== "string" ||
+      !BLOOD_GROUPS.includes(
+        query.bloodGroup as DonationRequestDocument["bloodGroup"]
+      )
+    ) {
+      return {
+        success: false,
+        message: "Invalid blood group filter.",
+      };
+    }
+
+    filters.bloodGroup =
+      query.bloodGroup as DonationRequestDocument["bloodGroup"];
+  }
+
+  // District must be a valid string.
+  const district = parseLocationFilter(
+    query.district
+  );
+
+  if (!district.success) {
+    return {
+      success: false,
+      message:
+        "District must be a non-empty string with at most 100 characters.",
+    };
+  }
+
+  if (district.value) {
+    filters.district = district.value;
+  }
+
+  // Upazila must be a valid string.
+  const upazila = parseLocationFilter(
+    query.upazila
+  );
+
+  if (!upazila.success) {
+    return {
+      success: false,
+      message:
+        "Upazila must be a non-empty string with at most 100 characters.",
+    };
+  }
+
+  if (upazila.value) {
+    filters.upazila = upazila.value;
+  }
+
+  return {
+    success: true,
+    data: filters,
+  };
+};
+
 // POST /api/donation-requests
 // Requires an active donor JWT.
 export const createDonationRequestController: RequestHandler =
@@ -159,23 +265,43 @@ export const createDonationRequestController: RequestHandler =
 
 // GET /api/donation-requests
 // Public: pending requests only.
+// Supports bloodGroup, district and upazila.
 export const getPublicDonationRequestsController: RequestHandler =
   async (req, res) => {
     try {
-      const filters = parseFilters(req.query, false);
+      // Validate pagination.
+      const pagination = parseFilters(
+        req.query,
+        false
+      );
 
-      if (!filters.success) {
+      if (!pagination.success) {
         res.status(400).json({
           success: false,
-          message: filters.message,
+          message: pagination.message,
         });
         return;
       }
 
+      // Validate public filters.
+      const publicFilters = parsePublicFilters(
+        req.query
+      );
+
+      if (!publicFilters.success) {
+        res.status(400).json({
+          success: false,
+          message: publicFilters.message,
+        });
+        return;
+      }
+
+      // Pass validated filters to the Service.
       const result =
         await getPublicDonationRequestsService(
-          filters.data.page,
-          filters.data.limit
+          pagination.data.page,
+          pagination.data.limit,
+          publicFilters.data
         );
 
       res.status(200).json({
