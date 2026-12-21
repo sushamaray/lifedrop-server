@@ -27,7 +27,8 @@ export const createApp = (
     })
   );
 
-  // Better Auth routes must come before express.json()
+  // Better Auth routes
+  // Must be registered before express.json()
   app.all("/api/auth/{*any}", toNodeHandler(auth));
 
   // JSON body parser
@@ -42,7 +43,8 @@ export const createApp = (
     });
   });
 
-  // Session-protected user profile
+  // Session-protected profile endpoint
+  // Available to donor, volunteer and admin
   app.get(
     "/api/users/me",
     requireAuth(auth),
@@ -67,10 +69,10 @@ export const createApp = (
     }
   );
 
-  // Admin-only user management
-  app.use("/api/users", createUserRouter(auth));
+  // JWT-protected Admin User Management API
+  app.use("/api/users", createUserRouter());
 
-  // Temporary admin authorization test
+  // Temporary session-based Admin authorization test
   app.get(
     "/api/admin/test",
     requireAuth(auth),
@@ -83,7 +85,7 @@ export const createApp = (
     }
   );
 
-  // JWT-only protected test endpoint
+  // JWT-protected test endpoint
   app.get(
     "/api/jwt/test",
     requireJWT,
