@@ -10,6 +10,7 @@ import type {
   CreateDonationRequestInput,
   DonationRequestDocument,
   DonationRequestFilters,
+  DonationDonorDetails,
 } from "./donation-request.types.js";
 
 const COLLECTION_NAME = "donationRequests";
@@ -27,6 +28,9 @@ interface PublicDonationRequestFilters {
   district?: string;
   upazila?: string;
 }
+
+// Final statuses allowed after donation acceptance.
+type FinalDonationStatus = "done" | "canceled";
 
 // Create a new donation request
 export const createDonationRequest = async (
@@ -69,17 +73,14 @@ export const findPublicDonationRequests = async (
 
   const skip = (page - 1) * limit;
 
-  // Only pending requests are publicly visible.
   const query: Filter<DonationRequestDocument> = {
     status: "pending",
   };
 
-  // Exact blood group matching
   if (bloodGroup) {
     query.bloodGroup = bloodGroup;
   }
 
-  // Case-insensitive district matching
   if (district) {
     query.recipientDistrict = {
       $regex: `^${escapeRegex(district)}$`,
@@ -87,7 +88,6 @@ export const findPublicDonationRequests = async (
     };
   }
 
-  // Case-insensitive upazila matching
   if (upazila) {
     query.recipientUpazila = {
       $regex: `^${escapeRegex(upazila)}$`,
@@ -185,13 +185,8 @@ export const findAllDonationRequests = async (
   };
 };
 
-// Update a pending donation request belonging to the requester.
-//
-// Ownership and pending status are checked in the same
-// atomic MongoDB operation.
-//
-// Only approved form fields and updatedAt are changed.
-// Requester identity, status and donor details remain unchanged.
+// Update a pending donation request belonging
+// to the requester.
 export const updatePendingDonationRequestByOwner = async (
   requestId: string,
   requesterId: string,
@@ -232,10 +227,8 @@ export const updatePendingDonationRequestByOwner = async (
   );
 };
 
-// Delete a pending donation request belonging to the requester.
-//
-// Ownership and pending status are checked atomically.
-// Returns true only when a matching document was deleted.
+// Delete a pending donation request belonging
+// to the requester.
 export const deletePendingDonationRequestByOwner = async (
   requestId: string,
   requesterId: string
@@ -256,4 +249,123 @@ export const deletePendingDonationRequestByOwner = async (
   const result = await getCollection().deleteOne(filter);
 
   return result.deletedCount === 1;
+};
+
+// Accept a pending donation request.
+//
+// The request must still be pending and must not
+// already have an assigned donor.
+//
+// A requester cannot accept their own request.
+//
+// All conditions are checked atomically to prevent
+// multiple donors from accepting the same request.
+export const acceptPendingDonationRequest = async (
+  requestId: string,
+  donor: DonationDonorDetails
+): Promise<DonationRequestDocument | null> => {
+  if (
+    !ObjectId.isValid(requestId) ||
+    !ObjectId.isValid(donor.donorId)
+  ) {
+    return null;
+  }
+
+  const filter: Filter<DonationRequestDocument> = {
+    _id: new ObjectId(requestId),
+    requesterId: {
+      $ne: donor.donorId,
+    },
+    status: "pending",
+    donorId: null,
+  };
+
+  return getCollection().findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        status: "inprogress",
+        donorId: donor.donorId,
+        donorName: donor.donorName,
+        donorEmail: donor.donorEmail,
+        updatedAt: new Date(),
+      },
+    },
+    {
+      returnDocument: "after",
+    }
+  );
+};
+
+// Update an in-progress donation request
+// belonging to the requester.
+//
+// Only done or canceled transitions are allowed.
+// Ownership and current status are checked atomically.
+export const updateInProgressDonationStatusByOwner = async (
+  requestId: string,
+  requesterId: string,
+  status: FinalDonationStatus
+): Promise<DonationRequestDocument | null> => {
+  if (
+    !ObjectId.isValid(requestId) ||
+    !ObjectId.isValid(requesterId) ||
+    (status !== "done" && status !== "canceled")
+  ) {
+    return null;
+  }
+
+  const filter: Filter<DonationRequestDocument> = {
+    _id: new ObjectId(requestId),
+    requesterId: new ObjectId(requesterId),
+    status: "inprogress",
+  };
+
+  return getCollection().findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        status,
+        updatedAt: new Date(),
+      },
+    },
+    {
+      returnDocument: "after",
+    }
+  );
+};
+
+// Update an in-progress donation request
+// for authorized administrators and volunteers.
+//
+// Role authorization must be enforced by the
+// service and router before calling this function.
+export const updateInProgressDonationStatusByManager = async (
+  requestId: string,
+  status: FinalDonationStatus
+): Promise<DonationRequestDocument | null> => {
+  if (
+    !ObjectId.isValid(requestId) ||
+    (status !== "done" && status !== "canceled")
+  ) {
+    return null;
+  }
+
+  const filter: Filter<DonationRequestDocument> = {
+    _id: new ObjectId(requestId),
+    status: "inprogress",
+  };
+
+  return getCollection().findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        status,
+        updatedAt: new Date(),
+      },
+    },
+    {
+      returnDocument: "after",
+    }
+  );
 };

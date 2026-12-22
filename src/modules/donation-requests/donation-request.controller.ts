@@ -10,6 +10,9 @@ import {
   getAllDonationRequestsService,
   updateDonationRequestService,
   deleteDonationRequestService,
+  acceptDonationRequestService,
+  updateDonationRequestStatusService,
+  getAuthorizedDonationRequestByIdService,
   type AuthenticatedDonationUser,
   type PublicDonationFilters,
 } from "./donation-request.service.js";
@@ -116,7 +119,6 @@ const parseFilters = (
 };
 
 // Validate a location filter.
-// Accept only one non-empty string, maximum 100 characters.
 const parseLocationFilter = (
   value: unknown
 ):
@@ -159,7 +161,6 @@ const parsePublicFilters = (
   | { success: false; message: string } => {
   const filters: PublicDonationFilters = {};
 
-  // Blood group must match an allowed value.
   if (query.bloodGroup !== undefined) {
     if (
       typeof query.bloodGroup !== "string" ||
@@ -177,7 +178,6 @@ const parsePublicFilters = (
       query.bloodGroup as DonationRequestDocument["bloodGroup"];
   }
 
-  // District must be a valid string.
   const district = parseLocationFilter(
     query.district
   );
@@ -194,7 +194,6 @@ const parsePublicFilters = (
     filters.district = district.value;
   }
 
-  // Upazila must be a valid string.
   const upazila = parseLocationFilter(
     query.upazila
   );
@@ -267,7 +266,6 @@ export const createDonationRequestController: RequestHandler =
 
 // GET /api/donation-requests
 // Public: pending requests only.
-// Supports bloodGroup, district and upazila.
 export const getPublicDonationRequestsController: RequestHandler =
   async (req, res) => {
     try {
@@ -580,6 +578,195 @@ export const deleteDonationRequestController: RequestHandler =
       res.status(500).json({
         success: false,
         message: "Failed to delete donation request.",
+      });
+    }
+  };
+
+// PATCH /api/donation-requests/:id/donate
+// Active donor: accept another user's pending request.
+export const acceptDonationRequestController: RequestHandler =
+  async (req, res) => {
+    try {
+      const id = req.params.id;
+
+      if (
+        typeof id !== "string" ||
+        !ObjectId.isValid(id)
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid donation request ID.",
+        });
+        return;
+      }
+
+      const user = res.locals
+        .authUser as AuthenticatedDonationUser;
+
+      // Donor identity must come from verified JWT.
+      // The client does not need to submit any fields.
+      if (
+        req.body !== undefined &&
+        (
+          typeof req.body !== "object" ||
+          req.body === null ||
+          Array.isArray(req.body) ||
+          Object.keys(req.body).length > 0
+        )
+      ) {
+        res.status(400).json({
+          success: false,
+          message:
+            "Donation acceptance does not accept request body fields.",
+        });
+        return;
+      }
+
+      const result =
+        await acceptDonationRequestService(
+          id,
+          user
+        );
+
+      if (!result.success) {
+        res.status(result.statusCode).json({
+          success: false,
+          message: result.message,
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        message:
+          "Donation request accepted successfully.",
+        data: result.data,
+      });
+    } catch (error) {
+      console.error(
+        "Accept donation request failed:",
+        error
+      );
+
+      res.status(500).json({
+        success: false,
+        message:
+          "Failed to accept donation request.",
+      });
+    }
+  };
+
+// PATCH /api/donation-requests/:id/status
+// Donor owner, admin or volunteer:
+// mark an in-progress request as done or canceled.
+export const updateDonationRequestStatusController: RequestHandler =
+  async (req, res) => {
+    try {
+      const id = req.params.id;
+
+      if (
+        typeof id !== "string" ||
+        !ObjectId.isValid(id)
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid donation request ID.",
+        });
+        return;
+      }
+
+      const user = res.locals
+        .authUser as AuthenticatedDonationUser;
+
+      const result =
+        await updateDonationRequestStatusService(
+          id,
+          req.body,
+          user
+        );
+
+      if (!result.success) {
+        res.status(result.statusCode).json({
+          success: false,
+          message: result.message,
+          ...(result.errors
+            ? { errors: result.errors }
+            : {}),
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        message:
+          "Donation request status updated successfully.",
+        data: result.data,
+      });
+    } catch (error) {
+      console.error(
+        "Update donation request status failed:",
+        error
+      );
+
+      res.status(500).json({
+        success: false,
+        message:
+          "Failed to update donation request status.",
+      });
+    }
+  };
+
+// GET /api/donation-requests/:id/details
+// Protected details for authorized users.
+export const getAuthorizedDonationRequestByIdController: RequestHandler =
+  async (req, res) => {
+    try {
+      const id = req.params.id;
+
+      if (
+        typeof id !== "string" ||
+        !ObjectId.isValid(id)
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid donation request ID.",
+        });
+        return;
+      }
+
+      const user = res.locals
+        .authUser as AuthenticatedDonationUser;
+
+      const result =
+        await getAuthorizedDonationRequestByIdService(
+          id,
+          user
+        );
+
+      if (!result.success) {
+        res.status(result.statusCode).json({
+          success: false,
+          message: result.message,
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        message:
+          "Donation request details retrieved successfully.",
+        data: result.data,
+      });
+    } catch (error) {
+      console.error(
+        "Get authorized donation request details failed:",
+        error
+      );
+
+      res.status(500).json({
+        success: false,
+        message:
+          "Failed to retrieve donation request details.",
       });
     }
   };

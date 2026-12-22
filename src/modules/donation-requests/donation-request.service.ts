@@ -9,6 +9,9 @@ import {
   findAllDonationRequests,
   updatePendingDonationRequestByOwner,
   deletePendingDonationRequestByOwner,
+  acceptPendingDonationRequest,
+  updateInProgressDonationStatusByOwner,
+  updateInProgressDonationStatusByManager,
 } from "./donation-request.repository.js";
 
 import {
@@ -40,7 +43,7 @@ type CreateDonationResult =
       errors: Record<string, string>;
     };
 
-// Result for editing a donation request.
+// Result for operations returning a donation request.
 type UpdateDonationResult =
   | {
       success: true;
@@ -48,7 +51,7 @@ type UpdateDonationResult =
     }
   | {
       success: false;
-      statusCode: 400 | 403 | 404;
+      statusCode: 400 | 403 | 404 | 409;
       message: string;
       errors?: Record<string, string>;
     };
@@ -89,7 +92,6 @@ type PublicDonationRequest = Pick<
 >;
 
 // Explicitly select public fields.
-// Avoid returning the complete MongoDB document.
 const toPublicDonationRequest = (
   request: DonationRequestDocument
 ): PublicDonationRequest => {
@@ -120,12 +122,23 @@ const canManageOwnRequests = (
   );
 };
 
+// Check whether a user is an active manager.
+const canManageAllRequests = (
+  user: AuthenticatedDonationUser
+): boolean => {
+  return (
+    (user.role === "admin" ||
+      user.role === "volunteer") &&
+    user.status === "active" &&
+    ObjectId.isValid(user.id)
+  );
+};
+
 // Donor: create a donation request.
 export const createDonationRequestService = async (
   input: unknown,
   user: AuthenticatedDonationUser
 ): Promise<CreateDonationResult> => {
-  // Only active donors can create requests.
   if (
     user.role !== "donor" ||
     user.status !== "active"
@@ -159,15 +172,12 @@ export const createDonationRequestService = async (
   const donationRequest: DonationRequestDocument = {
     ...validation.data,
 
-    // Requester identity comes from verified JWT.
     requesterId: new ObjectId(user.id),
     requesterName: user.name,
     requesterEmail: user.email,
 
-    // New requests always start as pending.
     status: "pending",
 
-    // A donor is assigned later.
     donorId: null,
     donorName: null,
     donorEmail: null,
@@ -187,8 +197,6 @@ export const createDonationRequestService = async (
 };
 
 // Public: list pending donation requests.
-// Supports blood group, district and upazila filters.
-// Return only public-safe fields.
 export const getPublicDonationRequestsService = async (
   page: number,
   limit: number,
@@ -258,7 +266,6 @@ export const updateDonationRequestService = async (
   input: unknown,
   user: AuthenticatedDonationUser
 ): Promise<UpdateDonationResult> => {
-  // Verify donor role, account status and user ID.
   if (!canManageOwnRequests(user)) {
     return {
       success: false,
@@ -268,7 +275,6 @@ export const updateDonationRequestService = async (
     };
   }
 
-  // Reject invalid request IDs before accessing MongoDB.
   if (!ObjectId.isValid(requestId)) {
     return {
       success: false,
@@ -277,8 +283,6 @@ export const updateDonationRequestService = async (
     };
   }
 
-  // Reuse the existing validation for editable fields.
-  // All request information must be submitted together.
   const validation = validateCreateDonationRequest(input);
 
   if (!validation.success) {
@@ -290,8 +294,6 @@ export const updateDonationRequestService = async (
     };
   }
 
-  // MongoDB checks request ID, requester ID and pending
-  // status together before updating any information.
   const updatedRequest =
     await updatePendingDonationRequestByOwner(
       requestId,
@@ -319,7 +321,6 @@ export const deleteDonationRequestService = async (
   requestId: string,
   user: AuthenticatedDonationUser
 ): Promise<DeleteDonationResult> => {
-  // Verify donor role, account status and user ID.
   if (!canManageOwnRequests(user)) {
     return {
       success: false,
@@ -329,7 +330,6 @@ export const deleteDonationRequestService = async (
     };
   }
 
-  // Reject invalid request IDs.
   if (!ObjectId.isValid(requestId)) {
     return {
       success: false,
@@ -338,8 +338,6 @@ export const deleteDonationRequestService = async (
     };
   }
 
-  // MongoDB checks request ID, ownership and pending
-  // status atomically before deleting.
   const deleted =
     await deletePendingDonationRequestByOwner(
       requestId,
@@ -357,5 +355,291 @@ export const deleteDonationRequestService = async (
 
   return {
     success: true,
+  };
+};
+
+// Donor: accept another user's pending donation request.
+//
+// Donor identity comes exclusively from verified JWT
+// and the current MongoDB user record.
+export const acceptDonationRequestService = async (
+  requestId: string,
+  user: AuthenticatedDonationUser
+): Promise<UpdateDonationResult> => {
+  if (!canManageOwnRequests(user)) {
+    return {
+      success: false,
+      statusCode: 403,
+      message:
+        "Only active donors can accept donation requests.",
+    };
+  }
+
+  if (!ObjectId.isValid(requestId)) {
+    return {
+      success: false,
+      statusCode: 400,
+      message: "Invalid donation request ID.",
+    };
+  }
+
+  const request =
+    await findDonationRequestById(requestId);
+
+  if (!request) {
+    return {
+      success: false,
+      statusCode: 404,
+      message: "Donation request not found.",
+    };
+  }
+
+  if (request.requesterId.equals(user.id)) {
+    return {
+      success: false,
+      statusCode: 403,
+      message:
+        "You cannot accept your own donation request.",
+    };
+  }
+
+  if (
+    request.status !== "pending" ||
+    request.donorId
+  ) {
+    return {
+      success: false,
+      statusCode: 409,
+      message:
+        "This donation request is no longer available.",
+    };
+  }
+
+  const updatedRequest =
+    await acceptPendingDonationRequest(
+      requestId,
+      {
+        donorId: new ObjectId(user.id),
+        donorName: user.name,
+        donorEmail: user.email,
+      }
+    );
+
+  // The atomic update can fail if another donor
+  // accepts the request at the same time.
+  if (!updatedRequest) {
+    return {
+      success: false,
+      statusCode: 409,
+      message:
+        "This donation request is no longer available.",
+    };
+  }
+
+  return {
+    success: true,
+    data: updatedRequest,
+  };
+};
+
+// Update an in-progress donation request.
+//
+// Donors can update their own requests.
+// Admins and volunteers can update all requests.
+//
+// Only done and canceled are accepted.
+export const updateDonationRequestStatusService = async (
+  requestId: string,
+  input: unknown,
+  user: AuthenticatedDonationUser
+): Promise<UpdateDonationResult> => {
+  const isDonor = canManageOwnRequests(user);
+  const isManager = canManageAllRequests(user);
+
+  if (!isDonor && !isManager) {
+    return {
+      success: false,
+      statusCode: 403,
+      message:
+        "You cannot update donation request statuses.",
+    };
+  }
+
+  if (!ObjectId.isValid(requestId)) {
+    return {
+      success: false,
+      statusCode: 400,
+      message: "Invalid donation request ID.",
+    };
+  }
+
+  if (
+    typeof input !== "object" ||
+    input === null ||
+    Array.isArray(input)
+  ) {
+    return {
+      success: false,
+      statusCode: 400,
+      message:
+        "Request body must be a JSON object.",
+    };
+  }
+
+  const body = input as Record<string, unknown>;
+
+  // Prevent unexpected or unauthorized fields.
+  if (
+    Object.keys(body).some(
+      (key) => key !== "status"
+    )
+  ) {
+    return {
+      success: false,
+      statusCode: 400,
+      message:
+        "Only the status field is allowed.",
+    };
+  }
+
+  const status = body.status;
+
+  if (
+    status !== "done" &&
+    status !== "canceled"
+  ) {
+    return {
+      success: false,
+      statusCode: 400,
+      message:
+        "Status must be either done or canceled.",
+    };
+  }
+
+  const request =
+    await findDonationRequestById(requestId);
+
+  if (!request) {
+    return {
+      success: false,
+      statusCode: 404,
+      message: "Donation request not found.",
+    };
+  }
+
+  if (
+    isDonor &&
+    !request.requesterId.equals(user.id)
+  ) {
+    return {
+      success: false,
+      statusCode: 403,
+      message:
+        "You can only update your own donation requests.",
+    };
+  }
+
+  if (request.status !== "inprogress") {
+    return {
+      success: false,
+      statusCode: 409,
+      message:
+        "Only in-progress donation requests can be marked as done or canceled.",
+    };
+  }
+
+  const updatedRequest = isManager
+    ? await updateInProgressDonationStatusByManager(
+        requestId,
+        status
+      )
+    : await updateInProgressDonationStatusByOwner(
+        requestId,
+        user.id,
+        status
+      );
+
+  if (!updatedRequest) {
+    return {
+      success: false,
+      statusCode: 409,
+      message:
+        "The donation request status has changed. Please refresh and try again.",
+    };
+  }
+
+  return {
+    success: true,
+    data: updatedRequest,
+  };
+};
+
+// Get private donation request details.
+//
+// Access is limited to:
+// - Request owner
+// - Assigned donor
+// - Active administrators
+// - Active volunteers
+export const getAuthorizedDonationRequestByIdService = async (
+  requestId: string,
+  user: AuthenticatedDonationUser
+): Promise<UpdateDonationResult> => {
+  if (
+    !canManageOwnRequests(user) &&
+    !canManageAllRequests(user)
+  ) {
+    return {
+      success: false,
+      statusCode: 403,
+      message:
+        "You cannot access donation request details.",
+    };
+  }
+
+  if (!ObjectId.isValid(requestId)) {
+    return {
+      success: false,
+      statusCode: 400,
+      message: "Invalid donation request ID.",
+    };
+  }
+
+  const request =
+    await findDonationRequestById(requestId);
+
+  if (!request) {
+    return {
+      success: false,
+      statusCode: 404,
+      message: "Donation request not found.",
+    };
+  }
+
+  const isOwner =
+    request.requesterId.equals(user.id);
+
+  const isAssignedDonor =
+    request.donorId?.equals(user.id) === true;
+
+  const isManager =
+    canManageAllRequests(user);
+
+  if (
+    !isOwner &&
+    !isAssignedDonor &&
+    !isManager
+  ) {
+    return {
+      success: false,
+      statusCode: 403,
+      message:
+        "You do not have permission to view this donation request.",
+    };
+  }
+
+  return {
+    success: true,
+    data: request,
   };
 };

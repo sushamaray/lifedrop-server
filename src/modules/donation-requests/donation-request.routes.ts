@@ -12,6 +12,9 @@ import {
   getAllDonationRequestsController,
   updateDonationRequestController,
   deleteDonationRequestController,
+  acceptDonationRequestController,
+  updateDonationRequestStatusController,
+  getAuthorizedDonationRequestByIdController,
 } from "./donation-request.controller.js";
 
 export const createDonationRequestRouter = (): Router => {
@@ -39,6 +42,17 @@ export const createDonationRequestRouter = (): Router => {
     getAllDonationRequestsController
   );
 
+  // Protected: view authorized donation request details.
+  //
+  // Ownership, assigned donor and management
+  // permissions are checked by the service.
+  router.get(
+    "/:id/details",
+    requireJWT,
+    requireRole("donor", "admin", "volunteer"),
+    getAuthorizedDonationRequestByIdController
+  );
+
   // Public: view pending donation request details.
   router.get(
     "/:id",
@@ -51,6 +65,28 @@ export const createDonationRequestRouter = (): Router => {
     requireJWT,
     requireRole("donor"),
     createDonationRequestController
+  );
+
+  // Donor: accept another user's pending request.
+  //
+  // Donor identity comes from verified JWT.
+  router.patch(
+    "/:id/donate",
+    requireJWT,
+    requireRole("donor"),
+    acceptDonationRequestController
+  );
+
+  // Donor owner, Admin and Volunteer:
+  // mark an in-progress request as done or canceled.
+  //
+  // Ownership and valid status transitions
+  // are enforced by the service and repository.
+  router.patch(
+    "/:id/status",
+    requireJWT,
+    requireRole("donor", "admin", "volunteer"),
+    updateDonationRequestStatusController
   );
 
   // Donor: edit own pending donation request.
