@@ -1,4 +1,3 @@
-
 import express from "express";
 import type { Application, Request, Response } from "express";
 import cors from "cors";
@@ -16,6 +15,8 @@ import { requireJWT } from "./middlewares/jwt.middleware.js";
 import { createUserRouter } from "./modules/users/user.routes.js";
 
 import { createDonationRequestRouter } from "./modules/donation-requests/donation-request.routes.js";
+
+import { createDashboardRouter } from "./modules/dashboard/dashboard.routes.js";
 
 export const createApp = (
   auth: ReturnType<typeof createAuth>
@@ -80,6 +81,13 @@ export const createApp = (
   app.use(
     "/api/donation-requests",
     createDonationRequestRouter()
+  );
+
+  // JWT-protected Dashboard Statistics API
+  // Available only to active admins and volunteers
+  app.use(
+    "/api/dashboard",
+    createDashboardRouter()
   );
 
   // Temporary session-based Admin authorization test
