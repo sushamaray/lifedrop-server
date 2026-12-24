@@ -1,3 +1,4 @@
+import uploadRoutes from "./modules/uploads/upload.routes.js";
 import { createChatRouter } from "./modules/chat/chat.routes.js";
 import express from "express";
 import type {
@@ -51,6 +52,7 @@ export const createApp = (
 
   // JSON body parser
   app.use(express.json());
+  app.use("/api/uploads", uploadRoutes);
 
   app.use("/api/chat", createChatRouter());
 
