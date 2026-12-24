@@ -1,3 +1,4 @@
+import { createChatRouter } from "./modules/chat/chat.routes.js";
 import express from "express";
 import type {
   Application,
@@ -50,6 +51,8 @@ export const createApp = (
 
   // JSON body parser
   app.use(express.json());
+
+  app.use("/api/chat", createChatRouter());
 
   // Public health check
   app.get(
