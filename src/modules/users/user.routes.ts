@@ -1,12 +1,18 @@
-
 import { Router } from "express";
 
 import { requireJWT } from "../../middlewares/jwt.middleware.js";
 import { requireRole } from "../../middlewares/auth.middleware.js";
+
 import { userController } from "./user.controller.js";
+import { searchDonors } from "./donor-search.controller.js";
 
 export const createUserRouter = (): Router => {
   const router = Router();
+
+  // Public donor search endpoint
+  // Must be registered before JWT middleware
+  // and the dynamic /:id route
+  router.get("/search", searchDonors);
 
   // All user management routes require a valid JWT
   router.use(requireJWT);
