@@ -1,4 +1,3 @@
-
 import type { RequestHandler } from "express";
 import { ObjectId } from "mongodb";
 
@@ -476,7 +475,7 @@ export const getAllDonationRequestsController: RequestHandler =
   };
 
 // PUT /api/donation-requests/:id
-// Donor: edit own pending donation request.
+// Donor owner or Admin: edit pending donation request.
 export const updateDonationRequestController: RequestHandler =
   async (req, res) => {
     try {
@@ -532,7 +531,7 @@ export const updateDonationRequestController: RequestHandler =
   };
 
 // DELETE /api/donation-requests/:id
-// Donor: delete own pending donation request.
+// Donor owner or Admin: delete pending donation request.
 export const deleteDonationRequestController: RequestHandler =
   async (req, res) => {
     try {

@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import { requireJWT } from "../../middlewares/jwt.middleware.js";
@@ -89,19 +88,19 @@ export const createDonationRequestRouter = (): Router => {
     updateDonationRequestStatusController
   );
 
-  // Donor: edit own pending donation request.
+  // Donor owner or Admin: edit pending donation request.
   router.put(
     "/:id",
     requireJWT,
-    requireRole("donor"),
+    requireRole("donor", "admin"),
     updateDonationRequestController
   );
 
-  // Donor: delete own pending donation request.
+  // Donor owner or Admin: delete pending donation request.
   router.delete(
     "/:id",
     requireJWT,
-    requireRole("donor"),
+    requireRole("donor", "admin"),
     deleteDonationRequestController
   );
 

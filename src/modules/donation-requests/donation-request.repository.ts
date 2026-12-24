@@ -1,4 +1,3 @@
-
 import {
   ObjectId,
   type Filter,
@@ -185,23 +184,22 @@ export const findAllDonationRequests = async (
   };
 };
 
-// Update a pending donation request belonging
-// to the requester.
-export const updatePendingDonationRequestByOwner = async (
+// Update a pending request. A null requesterId is reserved for authorized admins.
+export const updatePendingDonationRequest = async (
   requestId: string,
-  requesterId: string,
+  requesterId: string | null,
   input: CreateDonationRequestInput
 ): Promise<DonationRequestDocument | null> => {
   if (
     !ObjectId.isValid(requestId) ||
-    !ObjectId.isValid(requesterId)
+    (requesterId !== null && !ObjectId.isValid(requesterId))
   ) {
     return null;
   }
 
   const filter: Filter<DonationRequestDocument> = {
     _id: new ObjectId(requestId),
-    requesterId: new ObjectId(requesterId),
+    ...(requesterId !== null ? { requesterId: new ObjectId(requesterId) } : {}),
     status: "pending",
   };
 
@@ -227,22 +225,21 @@ export const updatePendingDonationRequestByOwner = async (
   );
 };
 
-// Delete a pending donation request belonging
-// to the requester.
-export const deletePendingDonationRequestByOwner = async (
+// Delete a pending request. A null requesterId is reserved for authorized admins.
+export const deletePendingDonationRequest = async (
   requestId: string,
-  requesterId: string
+  requesterId: string | null
 ): Promise<boolean> => {
   if (
     !ObjectId.isValid(requestId) ||
-    !ObjectId.isValid(requesterId)
+    (requesterId !== null && !ObjectId.isValid(requesterId))
   ) {
     return false;
   }
 
   const filter: Filter<DonationRequestDocument> = {
     _id: new ObjectId(requestId),
-    requesterId: new ObjectId(requesterId),
+    ...(requesterId !== null ? { requesterId: new ObjectId(requesterId) } : {}),
     status: "pending",
   };
 

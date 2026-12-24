@@ -1,4 +1,3 @@
-
 import { ObjectId } from "mongodb";
 
 import {
@@ -7,8 +6,8 @@ import {
   findPublicDonationRequests,
   findDonationRequestsByRequester,
   findAllDonationRequests,
-  updatePendingDonationRequestByOwner,
-  deletePendingDonationRequestByOwner,
+  updatePendingDonationRequest,
+  deletePendingDonationRequest,
   acceptPendingDonationRequest,
   updateInProgressDonationStatusByOwner,
   updateInProgressDonationStatusByManager,
@@ -260,13 +259,15 @@ export const getAllDonationRequestsService = async (
   return findAllDonationRequests(filters);
 };
 
-// Donor: edit an existing pending donation request.
+// Active donor owner or admin: edit a pending donation request.
 export const updateDonationRequestService = async (
   requestId: string,
   input: unknown,
   user: AuthenticatedDonationUser
 ): Promise<UpdateDonationResult> => {
-  if (!canManageOwnRequests(user)) {
+  const isAdmin = user.role === "admin" && canManageAllRequests(user);
+
+  if (!canManageOwnRequests(user) && !isAdmin) {
     return {
       success: false,
       statusCode: 403,
@@ -295,9 +296,9 @@ export const updateDonationRequestService = async (
   }
 
   const updatedRequest =
-    await updatePendingDonationRequestByOwner(
+    await updatePendingDonationRequest(
       requestId,
-      user.id,
+      isAdmin ? null : user.id,
       validation.data
     );
 
@@ -316,12 +317,14 @@ export const updateDonationRequestService = async (
   };
 };
 
-// Donor: delete an existing pending donation request.
+// Active donor owner or admin: delete a pending donation request.
 export const deleteDonationRequestService = async (
   requestId: string,
   user: AuthenticatedDonationUser
 ): Promise<DeleteDonationResult> => {
-  if (!canManageOwnRequests(user)) {
+  const isAdmin = user.role === "admin" && canManageAllRequests(user);
+
+  if (!canManageOwnRequests(user) && !isAdmin) {
     return {
       success: false,
       statusCode: 403,
@@ -339,9 +342,9 @@ export const deleteDonationRequestService = async (
   }
 
   const deleted =
-    await deletePendingDonationRequestByOwner(
+    await deletePendingDonationRequest(
       requestId,
-      user.id
+      isAdmin ? null : user.id
     );
 
   if (!deleted) {
