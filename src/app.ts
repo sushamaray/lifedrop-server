@@ -1,6 +1,12 @@
 import express from "express";
-import type { Application, Request, Response } from "express";
+import type {
+  Application,
+  Request,
+  Response,
+} from "express";
+
 import cors from "cors";
+
 import { toNodeHandler } from "better-auth/node";
 
 import type { createAuth } from "./modules/auth/auth.js";
@@ -18,6 +24,8 @@ import { createDonationRequestRouter } from "./modules/donation-requests/donatio
 
 import { createDashboardRouter } from "./modules/dashboard/dashboard.routes.js";
 
+import { createFundingRouter } from "./modules/funding/funding.routes.js";
+
 export const createApp = (
   auth: ReturnType<typeof createAuth>
 ): Application => {
@@ -26,26 +34,35 @@ export const createApp = (
   // CORS configuration
   app.use(
     cors({
-      origin: process.env.CLIENT_URL || "http://localhost:3000",
+      origin:
+        process.env.CLIENT_URL ||
+        "http://localhost:3000",
       credentials: true,
     })
   );
 
   // Better Auth routes
   // Must be registered before express.json()
-  app.all("/api/auth/{*any}", toNodeHandler(auth));
+  app.all(
+    "/api/auth/{*any}",
+    toNodeHandler(auth)
+  );
 
   // JSON body parser
   app.use(express.json());
 
   // Public health check
-  app.get("/api/health", (_req: Request, res: Response) => {
-    res.status(200).json({
-      success: true,
-      message: "LifeDrop API is running successfully!",
-      timestamp: new Date().toISOString(),
-    });
-  });
+  app.get(
+    "/api/health",
+    (_req: Request, res: Response) => {
+      res.status(200).json({
+        success: true,
+        message:
+          "LifeDrop API is running successfully!",
+        timestamp: new Date().toISOString(),
+      });
+    }
+  );
 
   // Session-protected profile endpoint
   // Available to donor, volunteer and admin
@@ -57,7 +74,8 @@ export const createApp = (
 
       res.status(200).json({
         success: true,
-        message: "User profile retrieved successfully",
+        message:
+          "User profile retrieved successfully",
         data: {
           id: user.id,
           name: user.name,
@@ -73,24 +91,31 @@ export const createApp = (
     }
   );
 
-  // JWT-protected Admin User Management API
-  app.use("/api/users", createUserRouter());
+  // User Management and Donor Search APIs
+  app.use(
+    "/api/users",
+    createUserRouter()
+  );
 
   // Donation Request APIs
-  // Public listing/details and JWT-protected management routes
   app.use(
     "/api/donation-requests",
     createDonationRequestRouter()
   );
 
   // JWT-protected Dashboard Statistics API
-  // Available only to active admins and volunteers
   app.use(
     "/api/dashboard",
     createDashboardRouter()
   );
 
-  // Temporary session-based Admin authorization test
+  // Funding and SSLCommerz Payment APIs
+  app.use(
+    "/api/fundings",
+    createFundingRouter()
+  );
+
+  // Admin authorization test
   app.get(
     "/api/admin/test",
     requireAuth(auth),
@@ -98,12 +123,13 @@ export const createApp = (
     (_req: Request, res: Response) => {
       res.status(200).json({
         success: true,
-        message: "Admin access granted successfully!",
+        message:
+          "Admin access granted successfully!",
       });
     }
   );
 
-  // JWT-protected test endpoint
+  // JWT verification test
   app.get(
     "/api/jwt/test",
     requireJWT,
@@ -112,7 +138,8 @@ export const createApp = (
 
       res.status(200).json({
         success: true,
-        message: "JWT verification successful!",
+        message:
+          "JWT verification successful!",
         data: {
           id: user.id,
           name: user.name,
@@ -124,13 +151,15 @@ export const createApp = (
     }
   );
 
-  // 404 handler
-  app.use((_req: Request, res: Response) => {
-    res.status(404).json({
-      success: false,
-      message: "API route not found",
-    });
-  });
+  // API route not found
+  app.use(
+    (_req: Request, res: Response) => {
+      res.status(404).json({
+        success: false,
+        message: "API route not found",
+      });
+    }
+  );
 
   return app;
 };

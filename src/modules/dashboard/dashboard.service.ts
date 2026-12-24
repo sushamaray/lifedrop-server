@@ -1,5 +1,7 @@
 import { dashboardRepository } from "./dashboard.repository.js";
 
+import { fundingRepository } from "../funding/funding.repository.js";
+
 import type {
   DashboardStatistics,
   FundingStatistics,
@@ -7,16 +9,21 @@ import type {
 
 export const dashboardService = {
   async getStatistics(): Promise<DashboardStatistics> {
-    const [donors, donationRequests] = await Promise.all([
+    const [
+      donors,
+      donationRequests,
+      totalFunding,
+    ] = await Promise.all([
       dashboardRepository.getDonorStatistics(),
+
       dashboardRepository.getDonationRequestStatistics(),
+
+      fundingRepository.getTotalFunding(),
     ]);
 
-    // Funding statistics will be integrated
-    // when the funding module is implemented.
     const funding: FundingStatistics = {
-      totalFunding: null,
-      isAvailable: false,
+      totalFunding,
+      isAvailable: true,
     };
 
     return {
