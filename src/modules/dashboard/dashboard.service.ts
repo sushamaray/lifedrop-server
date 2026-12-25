@@ -13,12 +13,14 @@ export const dashboardService = {
       donors,
       donationRequests,
       totalFunding,
+      donationTrend,
     ] = await Promise.all([
       dashboardRepository.getDonorStatistics(),
 
       dashboardRepository.getDonationRequestStatistics(),
 
       fundingRepository.getTotalFunding(),
+      dashboardRepository.getDonationTrend(),
     ]);
 
     const funding: FundingStatistics = {
@@ -30,6 +32,7 @@ export const dashboardService = {
       donors,
       donationRequests,
       funding,
+      donationTrend,
     };
   },
 };

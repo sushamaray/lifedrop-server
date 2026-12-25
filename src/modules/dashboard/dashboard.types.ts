@@ -17,7 +17,16 @@ export interface FundingStatistics {
   isAvailable: boolean;
 }
 
+export interface DonationTrendPoint {
+  date: string;
+  count: number;
+}
+
 export interface DashboardStatistics {
+  donationTrend: {
+    today: string;
+    points: DonationTrendPoint[];
+  };
   donors: DonorStatistics;
   donationRequests: DonationRequestStatistics;
   funding: FundingStatistics;

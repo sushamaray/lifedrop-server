@@ -259,3 +259,12 @@ Production environment variables must contain the deployed frontend and backend 
 **LifeDrop — Every Drop Gives Hope.**
 
 Share Blood, Save Life.
+
+## Donation Activity Chart
+
+- Extended the dashboard statistics API with donation trend data.
+- Aggregates completed donation requests by scheduled donation date.
+- Supports daily, weekly and monthly reporting.
+- Uses Bangladesh timezone for reporting periods.
+- Available only to authorized administrators and volunteers.
+- No additional dependencies or database migration required.

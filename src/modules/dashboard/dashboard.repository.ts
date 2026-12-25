@@ -6,6 +6,58 @@ import type {
 } from "./dashboard.types.js";
 
 export const dashboardRepository = {
+  async getDonationTrend() {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Dhaka",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    const currentDate = new Date(`${today}T00:00:00Z`);
+
+    const weeklyStart = new Date(currentDate);
+    weeklyStart.setUTCDate(weeklyStart.getUTCDate() - 6);
+
+    const monthlyStart = new Date(currentDate);
+    monthlyStart.setUTCDate(1);
+
+    const start = new Date(
+      Math.min(weeklyStart.getTime(), monthlyStart.getTime())
+    ).toISOString().slice(0, 10);
+
+    const points = await getDB()
+      .collection("donationRequests")
+      .aggregate<{ date: string; count: number }>([
+        {
+          $match: {
+            status: "done",
+            donationDate: {
+              $gte: start,
+              $lte: today,
+            },
+          },
+        },
+        {
+          $group: {
+            _id: "$donationDate",
+            count: { $sum: 1 },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            date: "$_id",
+            count: 1,
+          },
+        },
+        { $sort: { date: 1 } },
+      ])
+      .toArray();
+
+    return { today, points };
+  },
+
   async getDonorStatistics(): Promise<DonorStatistics> {
     const [statistics] = await getDB()
       .collection("user")
