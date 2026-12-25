@@ -20,6 +20,20 @@ export const createAuth = () => {
 
     basePath: "/api/auth",
 
+    advanced: {
+      useSecureCookies: process.env.NODE_ENV === "production",
+
+      defaultCookieAttributes: {
+        sameSite:
+          process.env.NODE_ENV === "production"
+            ? "none"
+            : "lax",
+
+        secure: process.env.NODE_ENV === "production",
+        httpOnly: true,
+      },
+    },
+
     trustedOrigins: [
       process.env.CLIENT_URL || "http://localhost:3000",
     ],

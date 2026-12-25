@@ -33,6 +33,11 @@ export const createApp = (
 ): Application => {
   const app = express();
 
+  // Trust the Render reverse proxy in production.
+  if (process.env.RENDER === "true") {
+    app.set("trust proxy", 1);
+  }
+
   // CORS configuration
   app.use(
     cors({
